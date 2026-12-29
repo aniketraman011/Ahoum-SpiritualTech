@@ -501,7 +501,8 @@ sequenceDiagram
         U1->>S: POST /api/bookings/
         U2->>S: POST /api/bookings/
     end
-    S->>DB: BEGIN; SELECT * FROM marketplace_session WHERE id=? FOR UPDATE (User A acquires lock)
+    S->>DB: BEGIN transaction
+    S->>DB: SELECT * FROM marketplace_session WHERE id=? FOR UPDATE (User A acquires lock)
     Note over DB,U2: User B blocks waiting on row lock
     S->>DB: Reclaim expired PENDING_PAYMENT holds
     S->>DB: COUNT active bookings (0 < 1)
