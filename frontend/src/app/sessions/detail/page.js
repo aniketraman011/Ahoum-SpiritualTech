@@ -51,6 +51,9 @@ function SessionDetailInner() {
     try {
       const data = await apiRequest(`/sessions/${encodeURIComponent(sessionId)}/`);
       setSession(data);
+      if (data?.title && typeof document !== "undefined") {
+        document.title = `${data.title} · Ahoum`;
+      }
     } catch (err) {
       setError(err.message || "Could not load session details.");
     } finally {
@@ -215,7 +218,7 @@ function SessionDetailInner() {
           alt={session.title}
           className="h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
         <div className="absolute bottom-6 left-6 right-6 text-ivory">
           <span className="inline-flex rounded-full bg-ivory/90 px-3 py-1 text-xs font-semibold text-sage-800">
             {session.category_label || CATEGORY_LABELS[session.category] || session.category}
@@ -430,7 +433,9 @@ function SessionDetailInner() {
 
             <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-ink-subtle">
               <ShieldCheck className="h-3.5 w-3.5 text-sage-600" />
-              Row-locked seat reservation · Verified backend payment
+              {Number(session.price_inr) > 0
+                ? "Instant seat lock · Verified backend payment"
+                : "Instant seat confirmation · No payment required"}
             </p>
           </div>
         </aside>

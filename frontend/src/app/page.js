@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, RefreshCw, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
 import { SessionCardSkeleton } from "@/components/LoadingSkeleton";
@@ -20,6 +20,8 @@ export default function HomePage() {
   const [showFilters, setShowFilters] = useState(false);
 
   const [searchInput, setSearchInput] = useState("");
+  const [minPriceInput, setMinPriceInput] = useState("");
+  const [maxPriceInput, setMaxPriceInput] = useState("");
   const [filters, setFilters] = useState({
     search: "",
     category: "",
@@ -29,17 +31,39 @@ export default function HomePage() {
     available_only: false,
     ordering: "start_time",
   });
+  const abortControllerRef = useRef(null);
+  const requestSeqRef = useRef(0);
 
-  // Debounce search query
+  // Debounce free-text & numeric inputs and avoid redundant state updates on mount
   useEffect(() => {
+    const trimmedSearch = searchInput.trim();
+    if (
+      trimmedSearch === filters.search &&
+      minPriceInput === filters.min_price &&
+      maxPriceInput === filters.max_price
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
-      setFilters((prev) => ({ ...prev, search: searchInput.trim() }));
+      setFilters((prev) => ({
+        ...prev,
+        search: trimmedSearch,
+        min_price: minPriceInput,
+        max_price: maxPriceInput,
+      }));
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, minPriceInput, maxPriceInput, filters.search, filters.min_price, filters.max_price]);
 
   const fetchSessions = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++requestSeqRef.current;
+
     setLoading(true);
     setError("");
     const params = new URLSearchParams();
@@ -53,18 +77,29 @@ export default function HomePage() {
     if (filters.ordering) params.set("ordering", filters.ordering);
 
     try {
-      const data = await apiRequest(`/sessions/?${params.toString()}`, { auth: false }, false);
+      const data = await apiRequest(
+        `/sessions/?${params.toString()}`,
+        { auth: false, signal: controller.signal },
+        false
+      );
+      if (reqId !== requestSeqRef.current) return;
       setSessions(data?.results || []);
       setCount(data?.count || 0);
     } catch (err) {
+      if (err?.name === "AbortError" || reqId !== requestSeqRef.current) return;
       setError(err.message || "Unable to load sessions right now.");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [filters, page]);
 
   useEffect(() => {
     fetchSessions();
+    return () => {
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+    };
   }, [fetchSessions]);
 
   const updateFilter = (key, value) => {
@@ -74,6 +109,8 @@ export default function HomePage() {
 
   const resetFilters = () => {
     setSearchInput("");
+    setMinPriceInput("");
+    setMaxPriceInput("");
     setFilters({
       search: "",
       category: "",
@@ -88,9 +125,12 @@ export default function HomePage() {
 
   const totalPages = Math.max(1, Math.ceil(count / 12));
   const hasActiveFilters = Boolean(
-    filters.search ||
+    searchInput.trim() ||
+      filters.search ||
       filters.category ||
+      minPriceInput !== "" ||
       filters.min_price !== "" ||
+      maxPriceInput !== "" ||
       filters.max_price !== "" ||
       filters.date_from ||
       filters.available_only
@@ -171,7 +211,12 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 sm:w-64 sm:flex-none">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+              <label htmlFor="catalog-search" className="sr-only">
+                Search sessions or guides
+              </label>
               <input
+                id="catalog-search"
+                name="search"
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -191,7 +236,7 @@ export default function HomePage() {
         </div>
 
         {/* Category Pills */}
-        <div className="mt-5 flex gap-2 overflow-x-auto pb-2">
+        <div className="mt-5 flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => updateFilter("category", "")}
@@ -223,30 +268,42 @@ export default function HomePage() {
         {showFilters && (
           <div className="card mt-3 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">Min Price (₹)</label>
+              <label htmlFor="filter-min-price" className="mb-1 block text-xs font-semibold text-ink-muted">
+                Min Price (₹)
+              </label>
               <input
+                id="filter-min-price"
+                name="min_price"
                 type="number"
                 min="0"
                 placeholder="0"
-                value={filters.min_price}
-                onChange={(e) => updateFilter("min_price", e.target.value)}
+                value={minPriceInput}
+                onChange={(e) => setMinPriceInput(e.target.value)}
                 className="input-field py-2"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">Max Price (₹)</label>
+              <label htmlFor="filter-max-price" className="mb-1 block text-xs font-semibold text-ink-muted">
+                Max Price (₹)
+              </label>
               <input
+                id="filter-max-price"
+                name="max_price"
                 type="number"
                 min="0"
                 placeholder="5000"
-                value={filters.max_price}
-                onChange={(e) => updateFilter("max_price", e.target.value)}
+                value={maxPriceInput}
+                onChange={(e) => setMaxPriceInput(e.target.value)}
                 className="input-field py-2"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">From Date</label>
+              <label htmlFor="filter-date-from" className="mb-1 block text-xs font-semibold text-ink-muted">
+                From Date
+              </label>
               <input
+                id="filter-date-from"
+                name="date_from"
                 type="date"
                 value={filters.date_from}
                 onChange={(e) => updateFilter("date_from", e.target.value)}
@@ -254,8 +311,12 @@ export default function HomePage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">Sort By</label>
+              <label htmlFor="filter-sort" className="mb-1 block text-xs font-semibold text-ink-muted">
+                Sort By
+              </label>
               <select
+                id="filter-sort"
+                name="ordering"
                 value={filters.ordering}
                 onChange={(e) => updateFilter("ordering", e.target.value)}
                 className="input-field py-2"
@@ -267,12 +328,14 @@ export default function HomePage() {
               </select>
             </div>
             <div className="flex flex-col justify-end gap-2">
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <label htmlFor="filter-available" className="flex cursor-pointer items-center gap-2 text-sm text-ink">
                 <input
+                  id="filter-available"
+                  name="available_only"
                   type="checkbox"
                   checked={filters.available_only}
                   onChange={(e) => updateFilter("available_only", e.target.checked)}
-                  className="h-4 w-4 rounded border-sand text-sage-700 focus:ring-sage-500"
+                  className="h-4 w-4 rounded border-sand accent-sage-700 focus:ring-sage-500"
                 />
                 Available seats only
               </label>

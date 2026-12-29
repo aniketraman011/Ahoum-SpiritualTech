@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 import django.core.validators
 import django.db.models.deletion
@@ -47,7 +48,7 @@ class Migration(migrations.Migration):
                         decimal_places=2,
                         default=0,
                         max_digits=10,
-                        validators=[django.core.validators.MinValueValidator(0)],
+                        validators=[django.core.validators.MinValueValidator(Decimal("0.00"))],
                     ),
                 ),
                 (

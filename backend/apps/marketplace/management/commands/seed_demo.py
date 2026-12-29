@@ -46,7 +46,17 @@ class Command(BaseCommand):
             )[0],
         ]
 
-        now = timezone.now().replace(minute=0, second=0, microsecond=0)
+        local_now = timezone.localtime(timezone.now())
+        base_day = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        # Next Saturday for the interactive weekend workshop
+        days_until_sat = (5 - base_day.weekday()) % 7
+        if days_until_sat == 0:
+            days_until_sat = 7
+
+        def at_local(days_ahead, hour, minute=0):
+            return (base_day + timedelta(days=days_ahead, hours=hour, minutes=minute)).astimezone(
+                timezone.get_current_timezone()
+            )
 
         samples = [
             {
@@ -57,7 +67,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.BREATHWORK,
                 "price_inr": 499,
                 "capacity": 20,
-                "start_offset_hours": 24,
+                "start_time": at_local(1, 7, 0),
                 "duration_hours": 1,
                 "language": "English",
                 "format_type": "Live Online",
@@ -77,7 +87,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.SOUND_HEALING,
                 "price_inr": 799,
                 "capacity": 16,
-                "start_offset_hours": 48,
+                "start_time": at_local(2, 19, 0),
                 "duration_hours": 1.25,
                 "language": "English & Hindi",
                 "format_type": "Live Online",
@@ -97,7 +107,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.MEDITATION,
                 "price_inr": 0,
                 "capacity": 30,
-                "start_offset_hours": 72,
+                "start_time": at_local(3, 18, 30),
                 "duration_hours": 0.75,
                 "language": "English",
                 "format_type": "Live Community",
@@ -117,7 +127,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.ASTROLOGY,
                 "price_inr": 1999,
                 "capacity": 3,
-                "start_offset_hours": 96,
+                "start_time": at_local(4, 17, 0),
                 "duration_hours": 1,
                 "language": "English",
                 "format_type": "Private 1:1",
@@ -137,7 +147,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.YOGA,
                 "price_inr": 599,
                 "capacity": 18,
-                "start_offset_hours": 120,
+                "start_time": at_local(5, 18, 0),
                 "duration_hours": 1,
                 "language": "English",
                 "format_type": "Live Online",
@@ -157,7 +167,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.WORKSHOP,
                 "price_inr": 1299,
                 "capacity": 12,
-                "start_offset_hours": 168,
+                "start_time": at_local(days_until_sat, 11, 0),
                 "duration_hours": 2,
                 "language": "English",
                 "format_type": "Interactive Workshop",
@@ -177,7 +187,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.ONE_ON_ONE,
                 "price_inr": 2499,
                 "capacity": 1,
-                "start_offset_hours": 144,
+                "start_time": at_local(6, 16, 0),
                 "duration_hours": 1,
                 "language": "English & Hindi",
                 "format_type": "Private 1:1",
@@ -197,7 +207,7 @@ class Command(BaseCommand):
                 "category": SessionCategory.MEDITATION,
                 "price_inr": 349,
                 "capacity": 25,
-                "start_offset_hours": 216,
+                "start_time": at_local(8, 20, 0),
                 "duration_hours": 1,
                 "language": "English",
                 "format_type": "Live Online",
@@ -212,7 +222,7 @@ class Command(BaseCommand):
         ]
 
         for item in samples:
-            start = now + timedelta(hours=item["start_offset_hours"])
+            start = item["start_time"]
             end = start + timedelta(hours=item["duration_hours"])
             Session.objects.create(
                 creator=item["creator"],

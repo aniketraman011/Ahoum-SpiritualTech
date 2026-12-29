@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -47,7 +48,7 @@ class Session(models.Model):
         max_digits=10,
         decimal_places=2,
         default=0,
-        validators=[MinValueValidator(0)],
+        validators=[MinValueValidator(Decimal("0.00"))],
         db_index=True,
     )
     capacity = models.PositiveIntegerField(validators=[MinValueValidator(1)], default=12)
